@@ -5,6 +5,7 @@
   "description": "Switch-Up Hypnotherapy CRM",
   "main": "app.js",
   "scripts": {
+    "build": "node --check app.js",
     "start": "node app.js"
   },
   "engines": {
