@@ -1,0 +1,32 @@
+<%- include('partials/header') %>
+<div class="page-heading">
+  <div><p class="eyebrow">Switch-Up CRM</p><h1>Dashboard</h1></div>
+  <a class="button primary" href="/clients/new">Add client</a>
+</div>
+<section class="metric-grid" aria-label="Client totals">
+  <article class="metric"><strong><%= totals.total_clients || 0 %></strong><span>Total clients</span></article>
+  <article class="metric"><strong><%= totals.current_clients || 0 %></strong><span>Current clients</span></article>
+  <article class="metric"><strong><%= totals.legacy_clients || 0 %></strong><span>Legacy leads</span></article>
+  <article class="metric"><strong><%= Number(failures.sync_issues || 0) + Number(failures.message_failures || 0) %></strong><span>Items needing attention</span></article>
+</section>
+<form class="inline-filter" method="get" action="/">
+  <label>Upcoming period<select name="days"><% [7,14,30].forEach((value) => { %><option value="<%= value %>" <%= days === value ? 'selected' : '' %>>Next <%= value %> days</option><% }) %></select></label>
+  <button class="button secondary" type="submit">Update</button>
+</form>
+<div class="dashboard-grid">
+  <section class="panel"><div class="panel-heading"><h2>Upcoming appointments</h2></div>
+    <% if (!appointments.length) { %><p class="empty">No active appointments in this period.</p><% } else { %>
+      <ul class="item-list"><% appointments.forEach((item) => { const name=[item.first_name,item.last_name].filter(Boolean).join(' ')||item.full_name_original||'Unnamed client'; %>
+        <li><div><strong><a href="/clients/<%= item.client_id %>"><%= name %></a></strong><span><%= item.appointment_type === 'intro_call' ? 'Intro call' : 'Session' %></span></div><time><%= displayBrisbane(item.starts_at) %></time></li>
+      <% }) %></ul>
+    <% } %>
+  </section>
+  <section class="panel"><div class="panel-heading"><h2>Follow-ups</h2></div>
+    <% if (!followUps.length) { %><p class="empty">No open follow-ups.</p><% } else { %>
+      <ul class="item-list"><% followUps.forEach((item) => { const name=[item.first_name,item.last_name].filter(Boolean).join(' ')||item.full_name_original||'Unnamed client'; %>
+        <li><div><strong><a href="/clients/<%= item.client_id %>"><%= name %></a></strong><span><%= item.action %></span></div><time class="<%= new Date(item.due_at) < new Date() ? 'overdue' : '' %>"><%= displayBrisbane(item.due_at) %></time></li>
+      <% }) %></ul>
+    <% } %>
+  </section>
+</div>
+<%- include('partials/footer') %>

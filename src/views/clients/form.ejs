@@ -1,0 +1,15 @@
+<div class="page-heading"><div><p class="eyebrow">Client workspace</p><h1>Add client</h1></div><a class="button ghost" href="/clients">Return to clients</a></div>
+<section class="panel form-panel"><% if (error) { %><div class="notice error"><%= error %></div><% } %>
+<form method="post" action="/clients" class="form-grid"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label>First name<input name="first_name" value="<%= record.first_name || '' %>"></label><label>Last name<input name="last_name" value="<%= record.last_name || '' %>"></label>
+  <label>Email<input type="email" name="primary_email" value="<%= record.primary_email || '' %>"></label><label>Phone<input name="primary_phone" value="<%= record.primary_phone || '' %>"></label>
+  <label>Business name<input name="business_name" value="<%= record.business_name || '' %>"></label><label>Company name<input name="company_name" value="<%= record.company_name || '' %>"></label>
+  <label>Source<select name="source"><% sources.forEach((item) => { %><option value="<%= item %>"><%= item.replaceAll('_',' ') %></option><% }) %></select></label>
+  <label>Priority<select name="priority"><% priorities.forEach((item) => { %><option value="<%= item %>" <%= item==='normal'?'selected':'' %>><%= item %></option><% }) %></select></label>
+  <label>Status<select name="status"><% statuses.forEach((item) => { %><option <%= item==='New lead'?'selected':'' %>><%= item %></option><% }) %></select></label>
+  <label>Email preference<select name="email_preference"><option value="unknown">Unknown</option><option value="allowed">Allowed</option><option value="declined">Declined</option></select></label>
+  <label>SMS preference<select name="sms_preference"><option value="unknown">Unknown</option><option value="allowed">Allowed</option><option value="declined">Declined</option></select></label>
+  <label class="checkbox"><input type="checkbox" name="do_not_contact" value="1"> Do not contact</label>
+  <label class="full">Issue summary<textarea name="issue_summary" rows="5"><%= record.issue_summary || '' %></textarea></label>
+  <div class="full actions"><button class="button primary" type="submit">Create client</button><a class="button ghost" href="/clients">Cancel</a></div>
+</form></section>

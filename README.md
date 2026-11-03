@@ -1,0 +1,47 @@
+# Switch-Up CRM
+
+Single-administrator CRM for Switch-Up Hypnotherapy, deployed as a Node 18 application on Hostinger with MariaDB. All business dates are entered/displayed in `Australia/Brisbane`; canonical timestamps are stored in UTC.
+
+## Current milestone
+
+- Secure administrator login, database-backed sessions and CSRF protection
+- Dashboard totals, upcoming appointments, follow-ups and failure indicators
+- Searchable/filterable/paginated client list
+- Manual clients, appointments, interactions, status history and follow-ups
+- Schema for additional contacts, source identities/tags, staged imports, Calendly sync, templates, queued messages and delivery events
+- Calendly, email and SMS disabled by default pending approved credentials/content
+
+## Local setup
+
+1. Copy `.env.example` to `.env` and provide local values. Never commit `.env`.
+2. Install dependencies: `npm install`
+3. Apply migrations: `npm run migrate`
+4. Create the administrator by temporarily setting `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `ADMIN_NAME`, then run `npm run admin:create`.
+5. Build: `npm run build`
+6. Start: `npm start`
+
+The Hostinger build command is `npm run build`, output directory is `crm`, and entry file is `server.js`.
+
+## Production commands
+
+```sh
+node crm/migrate.js
+node crm/create-admin.js
+node crm/calendly-sync.js
+node crm/message-worker.js
+```
+
+Recommended future cron cadence, subject to Hostinger plan verification:
+
+- Calendly polling: every five minutes
+- Message worker: every minute
+
+Both integration commands currently exit safely without action while their corresponding environment switch is disabled.
+
+## Required production environment
+
+See `.env.example`. Secrets belong in Hostinger environment configuration, never in Git. Set `NODE_ENV=production`, `APP_URL` to the final HTTPS URL and `TRUST_PROXY=1` behind Hostinger's proxy.
+
+## Backups
+
+Before importing live data or enabling integrations, take a database export and verify restoration into a separate database. Source exports, raw imports and backups must remain outside the public application directory.

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title><%= title %> | Switch-Up CRM</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Switch-Up <span>CRM</span></a>
+    <% if (admin) { %>
+      <nav aria-label="Primary navigation">
+        <a class="<%= currentPath === '/' ? 'active' : '' %>" href="/">Dashboard</a>
+        <a class="<%= currentPath.startsWith('/clients') ? 'active' : '' %>" href="/clients">Clients</a>
+        <a class="<%= currentPath === '/configuration' ? 'active' : '' %>" href="/configuration">Configuration</a>
+      </nav>
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="button ghost" type="submit">Sign out</button>
+      </form>
+    <% } %>
+  </header>
+  <main class="page-shell">
+    <% if (flash) { %><div class="notice success" role="status"><%= flash %></div><% } %>
