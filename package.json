@@ -1,0 +1,13 @@
+{
+  "name": "switch-up-crm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Switch-Up Hypnotherapy CRM",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
