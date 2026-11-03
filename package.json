@@ -19,14 +19,11 @@
     "bcryptjs": "^3.0.2",
     "dotenv": "^17.2.3",
     "ejs": "^7.0.2",
+    "esbuild": "^0.25.12",
     "express": "^5.1.0",
     "express-rate-limit": "^8.2.1",
     "helmet": "^8.1.0",
     "luxon": "^3.7.2",
-    "mysql2": "^3.15.3",
-    "nodemailer": "^10.3.1"
-  },
-  "devDependencies": {
-    "esbuild": "^0.25.11"
+    "mysql2": "^3.15.3"
   }
 }
