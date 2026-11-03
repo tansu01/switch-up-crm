@@ -4,6 +4,7 @@ const helmet = require('helmet');
 const config = require('./config');
 const { getPool } = require('./db');
 const { migrate } = require('./lib/migrations');
+const { bootstrapInitialAdmin } = require('./lib/bootstrap-admin');
 const { sessionMiddleware, requireAuth } = require('./lib/sessions');
 const viewLocals = require('./middleware/view-locals');
 const authRoutes = require('./routes/auth');
@@ -12,6 +13,7 @@ const clientRoutes = require('./routes/clients');
 
 async function createApp() {
   await migrate();
+  await bootstrapInitialAdmin();
   const app = express();
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
   app.set('view engine', 'ejs');

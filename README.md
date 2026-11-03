@@ -16,7 +16,7 @@ Single-administrator CRM for Switch-Up Hypnotherapy, deployed as a Node 18 appli
 1. Copy `.env.example` to `.env` and provide local values. Never commit `.env`.
 2. Install dependencies: `npm install`
 3. Apply migrations: `npm run migrate`
-4. Create the administrator by temporarily setting `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `ADMIN_NAME`, then run `npm run admin:create`.
+4. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `ADMIN_NAME`. On first startup, the application creates the administrator only when the admin table is empty. Later restarts do not overwrite the account or password. `npm run admin:create` remains available for an explicit administrator reset.
 5. Build: `npm run build`
 6. Start: `npm start`
 
