@@ -11,10 +11,19 @@ const authRoutes = require('./routes/auth');
 const dashboardRoutes = require('./routes/dashboard');
 const clientRoutes = require('./routes/clients');
 
-async function createApp() {
-  await migrate();
-  await bootstrapInitialAdmin();
+function createApp() {
   const app = express();
+  const startup = { ready: false, error: null };
+  const initialization = (async () => {
+    await migrate();
+    await bootstrapInitialAdmin();
+    startup.ready = true;
+  })().catch((error) => {
+    startup.error = error;
+    console.error(`Startup initialization failed: ${error.message}`);
+  });
+  app.locals.initialization = initialization;
+  app.locals.startup = startup;
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
   app.set('view engine', 'ejs');
   app.set('views', config.viewsDirectory);
@@ -32,8 +41,17 @@ async function createApp() {
   app.use(viewLocals);
 
   app.get('/health', async (req, res) => {
+    if (startup.error) return res.status(503).json({ status: 'degraded', database: 'unavailable' });
+    if (!startup.ready) return res.status(503).json({ status: 'starting', database: 'initializing' });
     try { await getPool().query('SELECT 1'); return res.json({ status: 'ok', database: 'ok', timezone: config.businessTimezone }); }
     catch { return res.status(503).json({ status: 'degraded', database: 'unavailable' }); }
+  });
+  app.use((req, res, next) => {
+    if (startup.ready) return next();
+    return res.status(503).render('error', {
+      title: 'CRM starting',
+      message: startup.error ? 'The CRM could not complete startup.' : 'The CRM is starting. Please try again shortly.',
+    });
   });
   app.use(authRoutes);
   app.use(requireAuth);
@@ -56,8 +74,14 @@ async function createApp() {
   return app;
 }
 
-if (require.main === module) {
-  createApp().then((app) => app.listen(config.port, '0.0.0.0', () => console.log(`Switch-Up CRM listening on port ${config.port}`))).catch((error) => { console.error(`Startup failed: ${error.message}`); process.exit(1); });
+function startServer() {
+  const app = createApp();
+  const server = app.listen(config.port, '0.0.0.0', () => console.log(`Switch-Up CRM listening on port ${config.port}`));
+  return { app, server, initialization: app.locals.initialization };
 }
 
-module.exports = { createApp };
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { createApp, startServer };

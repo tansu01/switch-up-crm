@@ -2,7 +2,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const dotenv = require('dotenv');
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 function required(name) {
   const value = process.env[name];

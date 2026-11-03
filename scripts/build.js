@@ -35,7 +35,7 @@ cpSync(resolve(projectRoot, 'migrations'), resolve(outputDirectory, 'migrations'
 
 writeFileSync(
   resolve(projectRoot, 'server.js'),
-  "'use strict';\nrequire('./crm/server.js');\n",
+  "'use strict';\nrequire('./crm/server.js').startServer();\n",
   'utf8',
 );
 

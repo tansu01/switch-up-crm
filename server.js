@@ -1,2 +1,2 @@
 'use strict';
-require('./crm/server.js');
+require('./crm/server.js').startServer();
