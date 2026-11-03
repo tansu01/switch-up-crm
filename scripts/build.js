@@ -1,4 +1,4 @@
-const { cpSync, mkdirSync, rmSync } = require('node:fs');
+const { cpSync, mkdirSync, rmSync, writeFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { buildSync } = require('esbuild');
 
@@ -33,4 +33,10 @@ cpSync(resolve(projectRoot, 'src/views'), resolve(outputDirectory, 'views'), { r
 cpSync(resolve(projectRoot, 'src/public'), resolve(outputDirectory, 'public'), { recursive: true });
 cpSync(resolve(projectRoot, 'migrations'), resolve(outputDirectory, 'migrations'), { recursive: true });
 
-console.log('Created Hostinger CRM runtime in crm/.');
+writeFileSync(
+  resolve(projectRoot, 'server.js'),
+  "'use strict';\nrequire('./crm/server.js');\n",
+  'utf8',
+);
+
+console.log('Created Hostinger CRM runtime in crm/ with root server.js launcher.');
