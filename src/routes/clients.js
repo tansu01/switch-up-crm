@@ -1,6 +1,7 @@
 const express = require('express');
 const { getPool, withTransaction } = require('../db');
 const { brisbaneInputToUtc } = require('../lib/time');
+const { rebuildManualAppointmentJobs, cancelManualAppointmentJobs } = require('../lib/message-jobs');
 const { requireCsrf } = require('../lib/sessions');
 const { STATUSES, PRIORITIES, SOURCES, text, nullable, email, choice, positiveInteger } = require('../lib/validation');
 
@@ -78,13 +79,19 @@ router.get('/:id', async (req, res, next) => {
     const id = positiveInteger(req.params.id); if (!id) return res.sendStatus(404);
     const [clients] = await getPool().execute('SELECT * FROM clients WHERE id = ? LIMIT 1', [id]); if (!clients.length) return res.sendStatus(404);
     const [appointments] = await getPool().execute('SELECT * FROM appointments WHERE client_id = ? ORDER BY starts_at DESC', [id]);
+    const [messageJobs] = await getPool().execute(`SELECT appointment_id,channel,state,scheduled_for,last_error
+      FROM message_jobs WHERE client_id=? ORDER BY scheduled_for`, [id]);
+    const jobsByAppointment = messageJobs.reduce((result, job) => {
+      (result[job.appointment_id] ||= []).push(job);
+      return result;
+    }, {});
     const [followUps] = await getPool().execute('SELECT * FROM follow_ups WHERE client_id = ? ORDER BY state ASC, due_at ASC', [id]);
     const [tags] = await getPool().execute(`SELECT t.name,ct.original_text,ct.source FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=? ORDER BY t.name`, [id]);
     const [contacts] = await getPool().execute(`SELECT contact_type,original_value,normalized_value,is_primary,is_valid,permission_state FROM client_contacts WHERE client_id=? ORDER BY contact_type,is_primary DESC,id`, [id]);
     const [timeline] = await getPool().execute(`SELECT 'interaction' AS item_type,id,occurred_at AS event_at,activity_type AS label,notes,outcome,channel FROM interactions WHERE client_id = ?
       UNION ALL SELECT 'status',id,changed_at,CONCAT('Status: ',new_status),notes,NULL,NULL FROM client_status_history WHERE client_id = ?
       ORDER BY event_at DESC LIMIT 100`, [id,id]);
-    return res.render('client-show', { title: clientName(clients[0]), record: clients[0], clientName, appointments, followUps, timeline, tags, contacts, statuses: STATUSES });
+    return res.render('client-show', { title: clientName(clients[0]), record: clients[0], clientName, appointments, jobsByAppointment, followUps, timeline, tags, contacts, statuses: STATUSES });
   } catch (error) { return next(error); }
 });
 
@@ -123,8 +130,49 @@ router.post('/:id/appointments', requireCsrf, async (req, res, next) => {
       const type = choice(req.body.appointment_type,['intro_call','session'],'session');
       const [result] = await connection.execute(`INSERT INTO appointments (client_id,appointment_type,booking_source,booked_at,starts_at,ends_at,invitee_timezone,booking_state,location,meeting_link,notes) VALUES (?,?, 'manual',UTC_TIMESTAMP(6),?,?, 'Australia/Brisbane','scheduled',?,?,?)`, [id,type,startsAt,endsAt,nullable(req.body.location,500),nullable(req.body.meeting_link,1000),nullable(req.body.notes,10000)]);
       await connection.execute(`INSERT INTO interactions (client_id,appointment_id,occurred_at,activity_type,notes,origin,admin_id) VALUES (?,?,UTC_TIMESTAMP(6),'appointment_created',?,'admin',?)`, [id,result.insertId,`Manual ${type === 'intro_call' ? 'intro call' : 'session'} scheduled`,req.admin.id]);
+      await rebuildManualAppointmentJobs(connection, { appointmentId: result.insertId, clientId: id, startsAt });
     });
-    return res.redirect(`/clients/${id}?notice=${encodeURIComponent('Appointment added; reminders remain disabled')}`);
+    return res.redirect(`/clients/${id}?notice=${encodeURIComponent('Appointment added; email and SMS jobs prepared with delivery disabled')}`);
+  } catch (error) { return next(error); }
+});
+
+router.post('/:id/appointments/:appointmentId', requireCsrf, async (req, res, next) => {
+  try {
+    const id = positiveInteger(req.params.id); const appointmentId = positiveInteger(req.params.appointmentId);
+    const startsAt = brisbaneInputToUtc(req.body.starts_at); const endsAt = brisbaneInputToUtc(req.body.ends_at);
+    if (!id || !appointmentId || !startsAt || !endsAt || endsAt <= startsAt) return res.sendStatus(400);
+    await withTransaction(async (connection) => {
+      const [rows] = await connection.execute(`SELECT id FROM appointments
+        WHERE id=? AND client_id=? AND booking_source='manual' LIMIT 1 FOR UPDATE`, [appointmentId, id]);
+      if (!rows.length) throw Object.assign(new Error('Manual appointment not found'), { status: 404 });
+      const type = choice(req.body.appointment_type,['intro_call','session'],'session');
+      await connection.execute(`UPDATE appointments SET appointment_type=?,starts_at=?,ends_at=?,booking_state='scheduled',
+        location=?,meeting_link=?,notes=? WHERE id=?`, [type,startsAt,endsAt,nullable(req.body.location,500),
+        nullable(req.body.meeting_link,1000),nullable(req.body.notes,10000),appointmentId]);
+      await connection.execute(`INSERT INTO interactions
+        (client_id,appointment_id,occurred_at,activity_type,notes,origin,admin_id)
+        VALUES (?,?,UTC_TIMESTAMP(6),'appointment_updated','Manual appointment updated','admin',?)`, [id,appointmentId,req.admin.id]);
+      await rebuildManualAppointmentJobs(connection, { appointmentId, clientId: id, startsAt });
+    });
+    return res.redirect(`/clients/${id}?notice=${encodeURIComponent('Appointment updated; unsent message jobs rebuilt')}`);
+  } catch (error) { return next(error); }
+});
+
+router.post('/:id/appointments/:appointmentId/cancel', requireCsrf, async (req, res, next) => {
+  try {
+    const id = positiveInteger(req.params.id); const appointmentId = positiveInteger(req.params.appointmentId);
+    if (!id || !appointmentId) return res.sendStatus(400);
+    await withTransaction(async (connection) => {
+      const [rows] = await connection.execute(`SELECT id FROM appointments
+        WHERE id=? AND client_id=? AND booking_source='manual' LIMIT 1 FOR UPDATE`, [appointmentId, id]);
+      if (!rows.length) throw Object.assign(new Error('Manual appointment not found'), { status: 404 });
+      await connection.execute("UPDATE appointments SET booking_state='cancelled' WHERE id=?", [appointmentId]);
+      await cancelManualAppointmentJobs(connection, appointmentId);
+      await connection.execute(`INSERT INTO interactions
+        (client_id,appointment_id,occurred_at,activity_type,notes,origin,admin_id)
+        VALUES (?,?,UTC_TIMESTAMP(6),'appointment_updated','Manual appointment cancelled','admin',?)`, [id,appointmentId,req.admin.id]);
+    });
+    return res.redirect(`/clients/${id}?notice=${encodeURIComponent('Appointment cancelled; unsent message jobs cancelled')}`);
   } catch (error) { return next(error); }
 });
 
