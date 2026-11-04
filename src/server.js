@@ -5,6 +5,7 @@ const config = require('./config');
 const { getPool } = require('./db');
 const { migrate } = require('./lib/migrations');
 const { bootstrapInitialAdmin } = require('./lib/bootstrap-admin');
+const { writeCronEnvironment } = require('./lib/cron-environment');
 const { sessionMiddleware, requireAuth } = require('./lib/sessions');
 const viewLocals = require('./middleware/view-locals');
 const authRoutes = require('./routes/auth');
@@ -81,6 +82,13 @@ function createApp() {
 }
 
 function startServer() {
+  if (config.environment === 'production') {
+    try {
+      writeCronEnvironment();
+    } catch (error) {
+      console.error(`Cron environment setup failed: ${error.message}`);
+    }
+  }
   const app = createApp();
   const server = app.listen(config.port, '0.0.0.0', () => console.log(`Switch-Up CRM listening on port ${config.port}`));
   return { app, server, initialization: app.locals.initialization };

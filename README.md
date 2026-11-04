@@ -43,6 +43,10 @@ Hostinger Calendly cron configuration:
 - Schedule: every five minutes (`*/5 * * * *`)
 - Command: `/opt/alt/alt-nodejs18/root/bin/node /home/u479040585/domains/wheat-dog-260421.hostingersite.com/hbuilds/current/nodejs/scripts/cron.js`
 - `CALENDLY_ENABLED=false` makes the command exit successfully without database or API work.
+- Hostinger application variables are copied at production startup to
+  `~/.switch-up-crm-cron.env` with owner-only permissions. The generated cron
+  launcher loads this protected file because hPanel cron processes do not
+  inherit Node application variables. Do not place secrets in the cron command.
 - The sync uses a MariaDB named lock, so an overlapping invocation exits safely.
 
 The future message worker will use a separate cron job after email/SMS providers and templates are approved. It is not run by the Calendly cron.

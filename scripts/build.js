@@ -43,7 +43,7 @@ writeFileSync(
 
 writeFileSync(
   resolve(projectRoot, 'scripts/cron.js'),
-  "'use strict';\nrequire('../crm/cron.js').main();\n",
+  "'use strict';\nconst os = require('node:os');\nconst path = require('node:path');\nrequire('dotenv').config({ path: path.join(os.homedir(), '.switch-up-crm-cron.env'), quiet: true, override: false });\nrequire('../crm/cron.js').main();\n",
   'utf8',
 );
 
