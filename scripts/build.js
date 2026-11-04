@@ -13,6 +13,7 @@ const entries = {
   migrate: 'src/cli/migrate.js',
   'create-admin': 'src/cli/create-admin.js',
   'calendly-sync': 'src/cli/calendly-sync.js',
+  'ignite-import': 'src/cli/ignite-import.js',
   'message-worker': 'src/cli/message-worker.js',
 };
 

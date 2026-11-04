@@ -19,6 +19,8 @@ test('Calendly contact values are normalised without inventing malformed data', 
   assert.equal(normalizeEmail('not-an-email'), null);
   assert.equal(normalizePhone('614 1234 5678'), '+61412345678');
   assert.equal(normalizePhone('0412 345 678'), '+61412345678');
+  assert.equal(normalizePhone('617 3210 9876'), '+61732109876');
+  assert.equal(normalizePhone('07 3210 9876'), '+61732109876');
   assert.equal(normalizePhone('unknown'), null);
 });
 

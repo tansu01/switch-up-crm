@@ -4,13 +4,14 @@
   <label>Status<select name="status"><option value="">All statuses</option><% statuses.forEach((item) => { %><option <%= filters.status===item?'selected':'' %>><%= item %></option><% }) %></select></label>
   <label>Priority<select name="priority"><option value="">All priorities</option><% priorities.forEach((item) => { %><option <%= filters.priority===item?'selected':'' %>><%= item %></option><% }) %></select></label>
   <label>Source<select name="source"><option value="">All sources</option><% sources.forEach((item) => { %><option <%= filters.source===item?'selected':'' %>><%= item.replaceAll('_',' ') %></option><% }) %></select></label>
+  <label>Historical tag<select name="tag"><option value="">All tags</option><% tags.forEach((item) => { %><option value="<%= item.normalized_name %>" <%= filters.tag===item.normalized_name?'selected':'' %>><%= item.name %></option><% }) %></select></label>
   <label>Client group<select name="legacy"><option value="">Current and legacy</option><option value="current" <%= filters.legacy==='current'?'selected':'' %>>Current only</option><option value="legacy" <%= filters.legacy==='legacy'?'selected':'' %>>Legacy only</option></select></label>
   <button class="button secondary" type="submit">Apply filters</button>
 </form>
 <section class="panel table-panel">
   <% if (!clients.length) { %><p class="empty">No clients match these filters.</p><% } else { %>
   <div class="responsive-table"><table><thead><tr><th>Client</th><th>Status</th><th>Priority</th><th>Next appointment</th><th>Follow-up due</th></tr></thead><tbody>
-  <% clients.forEach((client) => { %><tr><td><a class="client-link" href="/clients/<%= client.id %>"><strong><%= clientName(client) %></strong><span><%= client.primary_email || client.primary_phone || 'Contact details missing' %></span></a></td><td><span class="badge"><%= client.status %></span></td><td><span class="priority <%= client.priority %>"><%= client.priority %></span></td><td><%= displayBrisbane(client.next_appointment,'—') %></td><td><%= displayBrisbane(client.next_follow_up,'—') %></td></tr><% }) %>
+  <% clients.forEach((client) => { %><tr><td><a class="client-link" href="/clients/<%= client.id %>"><strong><%= clientName(client) %></strong><span><%= client.primary_email || client.primary_phone || 'Contact details missing' %></span><% if(client.tag_names){ %><small><%= client.tag_names %></small><% } %></a></td><td><span class="badge"><%= client.status %></span></td><td><span class="priority <%= client.priority %>"><%= client.priority %></span></td><td><%= displayBrisbane(client.next_appointment,'—') %></td><td><%= displayBrisbane(client.next_follow_up,'—') %></td></tr><% }) %>
   </tbody></table></div><% } %>
 </section>
-<nav class="pagination" aria-label="Client pages"><% for(let number=1;number<=pages;number+=1){ const query=new URLSearchParams({...filters,page:number}).toString(); %><a class="<%= number===page?'active':'' %>" href="/clients?<%= query %>"><%= number %></a><% } %></nav>
+<nav class="pagination" aria-label="Client pages"><% pagination.forEach((number)=>{ if(number===null){ %><span aria-hidden="true">…</span><% } else { const query=new URLSearchParams({...filters,page:number}).toString(); %><a class="<%= number===page?'active':'' %>" href="/clients?<%= query %>"><%= number %></a><% } }) %></nav>

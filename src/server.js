@@ -66,7 +66,8 @@ function createApp() {
       const settings = Object.fromEntries(settingRows.map((row) => [row.setting_key, row.setting_value]));
       const [issues] = await getPool().query(`SELECT issue_type,created_at FROM sync_issues
         WHERE integration='calendly' AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 10`);
-      return res.render('configuration', { title: 'Configuration', rules, syncRuns, issues, settings, integrations: config.integrations });
+      const [importBatches] = await getPool().query(`SELECT * FROM import_batches ORDER BY created_at DESC LIMIT 10`);
+      return res.render('configuration', { title: 'Configuration', rules, syncRuns, issues, importBatches, settings, integrations: config.integrations });
     } catch (error) { return next(error); }
   });
 

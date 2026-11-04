@@ -1,0 +1,10 @@
+.client-link small {
+  color: var(--muted);
+  max-width: 44ch;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

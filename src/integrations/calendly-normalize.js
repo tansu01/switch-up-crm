@@ -10,8 +10,8 @@ function normalizePhone(value) {
   if (!original) return null;
   let compact = original.replace(/[^\d+]/g, '');
   if (compact.startsWith('00')) compact = `+${compact.slice(2)}`;
-  if (/^614\d{8}$/.test(compact)) compact = `+${compact}`;
-  if (/^04\d{8}$/.test(compact)) compact = `+61${compact.slice(1)}`;
+  if (/^61[2-478]\d{8}$/.test(compact)) compact = `+${compact}`;
+  if (/^0[2-478]\d{8}$/.test(compact)) compact = `+61${compact.slice(1)}`;
   return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
 }
 

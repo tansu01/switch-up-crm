@@ -10,6 +10,7 @@
     "dev": "node --watch src/server.js",
     "migrate": "node src/cli/migrate.js",
     "admin:create": "node src/cli/create-admin.js",
+    "import:ignite": "node src/cli/ignite-import.js",
     "test": "node --test"
   },
   "engines": {

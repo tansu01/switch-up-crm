@@ -11,6 +11,14 @@ function clientName(row) {
   return [row.first_name, row.last_name].filter(Boolean).join(' ') || row.full_name_original || 'Unnamed client';
 }
 
+function paginationItems(page, pages) {
+  const values = new Set([1, pages]);
+  for (let number = Math.max(1, page - 2); number <= Math.min(pages, page + 2); number += 1) values.add(number);
+  const sorted = [...values].sort((a, b) => a - b); const result = [];
+  sorted.forEach((number, index) => { if (index && number - sorted[index - 1] > 1) result.push(null); result.push(number); });
+  return result;
+}
+
 router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page || '1', 10) || 1);
@@ -18,24 +26,28 @@ router.get('/', async (req, res, next) => {
     const status = STATUSES.includes(req.query.status) ? req.query.status : '';
     const priority = PRIORITIES.includes(req.query.priority) ? req.query.priority : '';
     const source = SOURCES.includes(req.query.source) ? req.query.source : '';
+    const tag = text(req.query.tag, 120).toLocaleLowerCase('en-AU');
     const legacy = ['current', 'legacy'].includes(req.query.legacy) ? req.query.legacy : '';
     const where = ['c.archived_at IS NULL']; const params = [];
-    if (search) { where.push(`(c.first_name LIKE ? OR c.last_name LIKE ? OR c.primary_email LIKE ? OR c.primary_phone LIKE ? OR c.business_name LIKE ? OR c.company_name LIKE ?)`); for (let i = 0; i < 6; i += 1) params.push(`%${search}%`); }
+    if (search) { where.push(`(c.first_name LIKE ? OR c.last_name LIKE ? OR c.primary_email LIKE ? OR c.primary_phone LIKE ? OR c.business_name LIKE ? OR c.company_name LIKE ? OR EXISTS (SELECT 1 FROM client_tags cts JOIN tags ts ON ts.id=cts.tag_id WHERE cts.client_id=c.id AND ts.name LIKE ?))`); for (let i = 0; i < 7; i += 1) params.push(`%${search}%`); }
     if (status) { where.push('c.status = ?'); params.push(status); }
     if (priority) { where.push('c.priority = ?'); params.push(priority); }
     if (source) { where.push('c.source = ?'); params.push(source); }
+    if (tag) { where.push(`EXISTS (SELECT 1 FROM client_tags ctf JOIN tags tf ON tf.id=ctf.tag_id WHERE ctf.client_id=c.id AND tf.normalized_name=?)`); params.push(tag); }
     if (legacy) { where.push(`c.is_legacy = ${legacy === 'legacy' ? 1 : 0}`); }
     const [countRows] = await getPool().execute(`SELECT COUNT(*) AS total FROM clients c WHERE ${where.join(' AND ')}`, params);
     const total = Number(countRows[0].total); const pages = Math.max(1, Math.ceil(total / PAGE_SIZE)); const safePage = Math.min(page, pages);
     const [clients] = await getPool().execute(`SELECT c.*,
       (SELECT MIN(f.due_at) FROM follow_ups f WHERE f.client_id = c.id AND f.state = 'open') AS next_follow_up,
-      (SELECT MIN(a.starts_at) FROM appointments a WHERE a.client_id = c.id AND a.booking_state = 'scheduled' AND a.starts_at >= UTC_TIMESTAMP(6)) AS next_appointment
+      (SELECT MIN(a.starts_at) FROM appointments a WHERE a.client_id = c.id AND a.booking_state = 'scheduled' AND a.starts_at >= UTC_TIMESTAMP(6)) AS next_appointment,
+      (SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ', ') FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=c.id) AS tag_names
       FROM clients c WHERE ${where.join(' AND ')}
       ORDER BY c.is_legacy ASC,
         CASE c.priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END,
         (next_follow_up IS NULL) ASC, next_follow_up ASC, c.updated_at DESC
       LIMIT ? OFFSET ?`, [...params, PAGE_SIZE, (safePage - 1) * PAGE_SIZE]);
-    return res.render('client-index', { title: 'Clients', clients, clientName, filters: { search, status, priority, source, legacy }, statuses: STATUSES, priorities: PRIORITIES, sources: SOURCES, page: safePage, pages, total });
+    const [tags] = await getPool().query('SELECT name,normalized_name FROM tags ORDER BY name');
+    return res.render('client-index', { title: 'Clients', clients, clientName, filters: { search, status, priority, source, legacy, tag }, statuses: STATUSES, priorities: PRIORITIES, sources: SOURCES, tags, page: safePage, pages, pagination: paginationItems(safePage, pages), total });
   } catch (error) { return next(error); }
 });
 
@@ -67,10 +79,12 @@ router.get('/:id', async (req, res, next) => {
     const [clients] = await getPool().execute('SELECT * FROM clients WHERE id = ? LIMIT 1', [id]); if (!clients.length) return res.sendStatus(404);
     const [appointments] = await getPool().execute('SELECT * FROM appointments WHERE client_id = ? ORDER BY starts_at DESC', [id]);
     const [followUps] = await getPool().execute('SELECT * FROM follow_ups WHERE client_id = ? ORDER BY state ASC, due_at ASC', [id]);
+    const [tags] = await getPool().execute(`SELECT t.name,ct.original_text,ct.source FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=? ORDER BY t.name`, [id]);
+    const [contacts] = await getPool().execute(`SELECT contact_type,original_value,normalized_value,is_primary,is_valid,permission_state FROM client_contacts WHERE client_id=? ORDER BY contact_type,is_primary DESC,id`, [id]);
     const [timeline] = await getPool().execute(`SELECT 'interaction' AS item_type,id,occurred_at AS event_at,activity_type AS label,notes,outcome,channel FROM interactions WHERE client_id = ?
       UNION ALL SELECT 'status',id,changed_at,CONCAT('Status: ',new_status),notes,NULL,NULL FROM client_status_history WHERE client_id = ?
       ORDER BY event_at DESC LIMIT 100`, [id,id]);
-    return res.render('client-show', { title: clientName(clients[0]), record: clients[0], clientName, appointments, followUps, timeline, statuses: STATUSES });
+    return res.render('client-show', { title: clientName(clients[0]), record: clients[0], clientName, appointments, followUps, timeline, tags, contacts, statuses: STATUSES });
   } catch (error) { return next(error); }
 });
 
