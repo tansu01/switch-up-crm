@@ -1,6 +1,6 @@
 const STATUSES = [
   'Legacy lead', 'New lead', 'Intro call booked', 'Intro call attended',
-  'Intro call no-show', 'Follow-up required', 'Session scheduled',
+  'Intro call cancelled', 'Intro call no-show', 'Follow-up required', 'Session scheduled',
   'Ongoing client', 'Closed or inactive',
 ];
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'];

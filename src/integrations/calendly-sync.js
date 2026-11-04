@@ -5,7 +5,7 @@ const { CalendlyApi, CalendlyApiError } = require('./calendly-api');
 const { mapBooking, normalizeEmail } = require('./calendly-normalize');
 
 const LOCK_NAME = 'switch_up_calendly_sync';
-const INTRO_BOOKED_STATUSES = new Set(['Legacy lead', 'New lead', 'Intro call no-show', 'Follow-up required']);
+const INTRO_BOOKED_STATUSES = new Set(['Legacy lead', 'New lead', 'Intro call cancelled', 'Intro call no-show', 'Follow-up required']);
 
 function sqlValue(value) {
   if (!value) return null;
@@ -143,6 +143,31 @@ function classifyNewCalendlyClient(booking, { baseline, now }) {
   };
 }
 
+function statusAfterCalendlyReconciliation(currentStatus, { hasUpcoming, sawCancellation }) {
+  if (hasUpcoming && INTRO_BOOKED_STATUSES.has(currentStatus)) return 'Intro call booked';
+  if (!hasUpcoming && sawCancellation && currentStatus === 'Intro call booked') return 'Intro call cancelled';
+  return currentStatus;
+}
+
+async function reconcileCancelledClientStatus(connection, clientId) {
+  const [rows] = await connection.execute('SELECT status FROM clients WHERE id=? LIMIT 1 FOR UPDATE', [clientId]);
+  if (!rows.length) return;
+  const [[upcoming]] = await connection.execute(`SELECT COUNT(*) AS count FROM appointments
+    WHERE client_id=? AND appointment_type='intro_call' AND booking_state='scheduled'
+      AND starts_at >= UTC_TIMESTAMP(6)`, [clientId]);
+  const currentStatus = rows[0].status;
+  const nextStatus = statusAfterCalendlyReconciliation(currentStatus, {
+    hasUpcoming: Number(upcoming.count) > 0,
+    sawCancellation: true,
+  });
+  if (nextStatus === currentStatus) return;
+  await connection.execute('UPDATE clients SET status=? WHERE id=?', [nextStatus, clientId]);
+  await connection.execute(`INSERT INTO client_status_history
+    (client_id,previous_status,new_status,origin,notes)
+    VALUES (?,?,?,'system','Calendly intro call cancelled with no other upcoming intro call')`,
+  [clientId, currentStatus, nextStatus]);
+}
+
 async function createClient(connection, booking, now, baseline) {
   const classification = classifyNewCalendlyClient(booking, { baseline, now });
   const [result] = await connection.execute(`INSERT INTO clients
@@ -277,6 +302,7 @@ async function reconcile(connection, runId, fetched, { baseline, now }) {
     clientsMatched: 0,
     skippedUnmappedEvents: fetched.unmappedEvents.length,
   };
+  const cancelledClientIds = new Set();
   for (const failure of fetched.revalidationFailures) {
     summary.flagged += 1;
     await addIssue(connection, runId, failure.inviteeUri, 'appointment_revalidation_failed', {
@@ -312,6 +338,9 @@ async function reconcile(connection, runId, fetched, { baseline, now }) {
     }
     await ensureClientLinks(connection, clientResult.clientId, booking);
     const appointment = await upsertAppointment(connection, clientResult.clientId, booking, baseline);
+    if (['cancelled', 'rescheduled'].includes(booking.bookingState)) {
+      cancelledClientIds.add(clientResult.clientId);
+    }
     appointmentByInvitee.set(booking.inviteeUri, appointment.appointmentId);
     if (appointment.created) summary.created += 1;
     if (appointment.updated) summary.updated += 1;
@@ -327,6 +356,9 @@ async function reconcile(connection, runId, fetched, { baseline, now }) {
     if (oldId && newId && oldId !== newId) {
       await connection.execute(`UPDATE appointments SET booking_state='rescheduled',superseded_by_id=? WHERE id=?`, [newId, oldId]);
     }
+  }
+  for (const clientId of cancelledClientIds) {
+    await reconcileCancelledClientStatus(connection, clientId);
   }
   return summary;
 }
@@ -403,4 +435,5 @@ module.exports = {
   eventTypeMatches,
   mapWithConcurrency,
   classifyNewCalendlyClient,
+  statusAfterCalendlyReconciliation,
 };

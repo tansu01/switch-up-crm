@@ -8,7 +8,11 @@ const {
   mapBooking,
 } = require('../src/integrations/calendly-normalize');
 const { DateTime } = require('luxon');
-const { selectIntroEventType, classifyNewCalendlyClient } = require('../src/integrations/calendly-sync');
+const {
+  selectIntroEventType,
+  classifyNewCalendlyClient,
+  statusAfterCalendlyReconciliation,
+} = require('../src/integrations/calendly-sync');
 
 test('Calendly API URLs cannot leave the official API origin', () => {
   assert.equal(safeUrl('/users/me').origin, 'https://api.calendly.com');
@@ -107,5 +111,24 @@ test('Historical Calendly baseline clients are legacy while normal bookings stay
   assert.equal(current.status, 'Intro call booked');
   assert.equal(current.priority, 'normal');
   assert.equal(current.isLegacy, 0);
+});
+
+test('Calendly cancellation changes booked status only when no upcoming intro remains', () => {
+  assert.equal(statusAfterCalendlyReconciliation('Intro call booked', {
+    hasUpcoming: false,
+    sawCancellation: true,
+  }), 'Intro call cancelled');
+  assert.equal(statusAfterCalendlyReconciliation('Intro call booked', {
+    hasUpcoming: true,
+    sawCancellation: true,
+  }), 'Intro call booked');
+  assert.equal(statusAfterCalendlyReconciliation('Ongoing client', {
+    hasUpcoming: false,
+    sawCancellation: true,
+  }), 'Ongoing client');
+  assert.equal(statusAfterCalendlyReconciliation('Intro call cancelled', {
+    hasUpcoming: true,
+    sawCancellation: false,
+  }), 'Intro call booked');
 });
 
