@@ -29,6 +29,13 @@ function getPool() {
   return pool;
 }
 
+async function closePool() {
+  if (!pool) return;
+  const activePool = pool;
+  pool = undefined;
+  await activePool.end();
+}
+
 async function withTransaction(callback) {
   const connection = await getPool().getConnection();
   try {
@@ -44,4 +51,4 @@ async function withTransaction(callback) {
   }
 }
 
-module.exports = { databaseOptions, getPool, withTransaction };
+module.exports = { databaseOptions, getPool, closePool, withTransaction };

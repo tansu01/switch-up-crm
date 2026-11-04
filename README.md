@@ -35,12 +35,17 @@ node crm/calendly-sync.js
 node crm/ignite-import.js --stage /protected/path/ignite-prepared.json
 node crm/ignite-import.js --commit <batch-reference>
 node crm/message-worker.js
+node scripts/cron.js
 ```
 
-Recommended future cron cadence, subject to Hostinger plan verification:
+Hostinger Calendly cron configuration:
 
-- Calendly polling: every five minutes
-- Message worker: every minute
+- Schedule: every five minutes (`*/5 * * * *`)
+- Command: `/opt/alt/alt-nodejs18/root/bin/node /home/u479040585/domains/wheat-dog-260421.hostingersite.com/hbuilds/current/nodejs/scripts/cron.js`
+- `CALENDLY_ENABLED=false` makes the command exit successfully without database or API work.
+- The sync uses a MariaDB named lock, so an overlapping invocation exits safely.
+
+The future message worker will use a separate cron job after email/SMS providers and templates are approved. It is not run by the Calendly cron.
 
 The first Calendly run must be an explicit baseline. Preview it with `--baseline --dry-run`, then commit it with `--baseline`. Existing bookings are imported without creating message jobs. Normal polling refuses to run before the baseline and exits safely while `CALENDLY_ENABLED=false`. The message worker also remains inert while its integration is disabled.
 

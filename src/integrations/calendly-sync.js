@@ -88,6 +88,7 @@ async function refreshStoredAppointments(api, connection, fetched, baseline) {
   const seen = new Set(fetched.bookings.map((booking) => booking.inviteeUri));
   const [stored] = await connection.query(`SELECT calendly_event_uri,calendly_invitee_uri
     FROM appointments WHERE booking_source='calendly' AND booking_state='scheduled'
+      AND starts_at >= UTC_TIMESTAMP(6) - INTERVAL 1 DAY
       AND calendly_event_uri IS NOT NULL AND calendly_invitee_uri IS NOT NULL`);
   for (const appointment of stored) {
     if (seen.has(appointment.calendly_invitee_uri)) continue;

@@ -15,6 +15,7 @@ const entries = {
   'calendly-sync': 'src/cli/calendly-sync.js',
   'ignite-import': 'src/cli/ignite-import.js',
   'message-worker': 'src/cli/message-worker.js',
+  cron: 'src/cli/cron.js',
 };
 
 for (const [name, entry] of Object.entries(entries)) {
@@ -40,4 +41,10 @@ writeFileSync(
   'utf8',
 );
 
-console.log('Created Hostinger CRM runtime in crm/ with root server.js launcher.');
+writeFileSync(
+  resolve(projectRoot, 'scripts/cron.js'),
+  "'use strict';\nrequire('../crm/cron.js').main();\n",
+  'utf8',
+);
+
+console.log('Created Hostinger CRM runtime in crm/ with server and cron launchers.');
