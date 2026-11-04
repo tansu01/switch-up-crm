@@ -30,7 +30,8 @@ function mapBooking(event, invitee, eventTypeUri, baseline) {
   const email = normalizeEmail(invitee.email);
   const issueAnswer = answerFor(invitee, (question) => question === 'issue' || question.includes('issue'));
   const answerPhone = answerFor(invitee, (question) => question.includes('phone') || question.includes('mobile'));
-  const phoneOriginal = invitee.text_reminder_number || answerPhone || null;
+  const outboundCallPhone = event.location?.type === 'outbound_call' ? event.location.location : null;
+  const phoneOriginal = answerPhone || invitee.text_reminder_number || outboundCallPhone || null;
   const hasSeparateNames = Boolean(invitee.first_name || invitee.last_name);
   const canceled = event.status === 'canceled' || invitee.status === 'canceled';
   const bookingState = canceled ? (invitee.new_invitee ? 'rescheduled' : 'cancelled') : 'scheduled';

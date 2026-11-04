@@ -55,6 +55,26 @@ test('Calendly invitee mapping preserves Issue and reschedule references', () =>
   assert.equal(mapped.payload.sync.baseline, true);
 });
 
+test('Calendly outbound-call location supplies the native invitee phone number', () => {
+  const mapped = mapBooking({
+    uri: 'https://api.calendly.com/scheduled_events/event-phone',
+    event_type: 'https://api.calendly.com/event_types/type-1',
+    status: 'active',
+    start_time: '2026-11-05T00:00:00Z',
+    end_time: '2026-11-05T00:10:00Z',
+    location: { type: 'outbound_call', location: '+61 412 345 678' },
+  }, {
+    uri: 'https://api.calendly.com/scheduled_events/event-phone/invitees/invitee-1',
+    status: 'active',
+    email: 'client@example.com',
+    created_at: '2026-11-01T08:00:00+10:00',
+    questions_and_answers: [],
+  }, 'https://api.calendly.com/event_types/type-1', false);
+
+  assert.equal(mapped.phoneOriginal, '+61 412 345 678');
+  assert.equal(mapped.phoneNormalized, '+61412345678');
+});
+
 test('Intro event type selection prefers the configured or known scheduling event', () => {
   const types = [
     { uri: 'type-a', name: 'Other', scheduling_url: 'https://calendly.com/example/other' },
