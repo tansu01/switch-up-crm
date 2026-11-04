@@ -20,7 +20,8 @@ const CRON_ENV_KEYS = [
 ];
 
 function defaultCronEnvironmentPath() {
-  return path.join(os.homedir(), '.switch-up-crm-cron.env');
+  const deploymentHome = __dirname.match(/^\/home\/[^/]+/u)?.[0];
+  return path.join(deploymentHome || os.homedir(), '.switch-up-crm-cron.env');
 }
 
 function serializeEnvironment(environment = process.env) {
