@@ -40,6 +40,11 @@ module.exports = {
   },
   integrations: {
     calendlyEnabled: boolean('CALENDLY_ENABLED', false),
+    calendlyToken: () => required('CALENDLY_TOKEN'),
+    calendlyOrganizationUri: process.env.CALENDLY_ORGANIZATION_URI || '',
+    calendlyIntroEventTypeUri: process.env.CALENDLY_INTRO_EVENT_TYPE_URI || '',
+    calendlyHistoryDays: Math.max(1, Number(process.env.CALENDLY_SYNC_HISTORY_DAYS || 730)),
+    calendlyFutureDays: Math.max(1, Number(process.env.CALENDLY_SYNC_FUTURE_DAYS || 365)),
     emailEnabled: boolean('EMAIL_ENABLED', false),
     smsEnabled: boolean('SMS_ENABLED', false),
   },

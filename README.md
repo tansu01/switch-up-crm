@@ -9,7 +9,8 @@ Single-administrator CRM for Switch-Up Hypnotherapy, deployed as a Node 18 appli
 - Searchable/filterable/paginated client list
 - Manual clients, appointments, interactions, status history and follow-ups
 - Schema for additional contacts, source identities/tags, staged imports, Calendly sync, templates, queued messages and delivery events
-- Calendly, email and SMS disabled by default pending approved credentials/content
+- Read-only Calendly baseline/polling with idempotent client and appointment reconciliation
+- Email and SMS disabled by default pending approved credentials/content
 
 ## Local setup
 
@@ -27,6 +28,8 @@ The Hostinger build command is `npm run build`, output directory is `crm`, and e
 ```sh
 node crm/migrate.js
 node crm/create-admin.js
+node crm/calendly-sync.js --baseline --dry-run
+node crm/calendly-sync.js --baseline
 node crm/calendly-sync.js
 node crm/message-worker.js
 ```
@@ -36,7 +39,7 @@ Recommended future cron cadence, subject to Hostinger plan verification:
 - Calendly polling: every five minutes
 - Message worker: every minute
 
-Both integration commands currently exit safely without action while their corresponding environment switch is disabled.
+The first Calendly run must be an explicit baseline. Preview it with `--baseline --dry-run`, then commit it with `--baseline`. Existing bookings are imported without creating message jobs. Normal polling refuses to run before the baseline and exits safely while `CALENDLY_ENABLED=false`. The message worker also remains inert while its integration is disabled.
 
 ## Required production environment
 
