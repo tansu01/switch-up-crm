@@ -131,18 +131,33 @@ async function findClient(connection, booking) {
   return { clientId: null, match: 'none' };
 }
 
-async function createClient(connection, booking, now) {
+function classifyNewCalendlyClient(booking, { baseline, now }) {
   const isUpcoming = booking.bookingState === 'scheduled'
     && DateTime.fromSQL(booking.startsAt, { zone: 'utc' }) > now;
-  const status = isUpcoming ? 'Intro call booked' : 'New lead';
+  const isHistoricalBaseline = Boolean(baseline) && !isUpcoming;
+  return {
+    status: isHistoricalBaseline ? 'Legacy lead' : (isUpcoming ? 'Intro call booked' : 'New lead'),
+    priority: isHistoricalBaseline ? 'low' : 'normal',
+    isLegacy: isHistoricalBaseline ? 1 : 0,
+    originalCreatedAt: booking.bookedAt || null,
+  };
+}
+
+async function createClient(connection, booking, now, baseline) {
+  const classification = classifyNewCalendlyClient(booking, { baseline, now });
   const [result] = await connection.execute(`INSERT INTO clients
-    (first_name,last_name,full_name_original,primary_email,primary_phone,issue_summary,source,priority,status,is_legacy,email_preference,sms_preference)
-    VALUES (?,?,?,?,?,?,'calendly','normal',?,0,'unknown','unknown')`, [
+    (first_name,last_name,full_name_original,primary_email,primary_phone,issue_summary,source,priority,status,is_legacy,email_preference,sms_preference,original_created_at)
+    VALUES (?,?,?,?,?,?,'calendly',?,?,?,'unknown','unknown',?)`, [
     booking.firstName, booking.lastName, booking.fullNameOriginal, booking.email,
-    booking.phoneNormalized || booking.phoneOriginal, booking.issueAnswer, status,
+    booking.phoneNormalized || booking.phoneOriginal, booking.issueAnswer,
+    classification.priority, classification.status, classification.isLegacy, classification.originalCreatedAt,
   ]);
   await connection.execute(`INSERT INTO client_status_history
-    (client_id,new_status,origin,notes) VALUES (?,?,'system','Created from Calendly booking')`, [result.insertId, status]);
+    (client_id,new_status,origin,notes) VALUES (?,?,'system',?)`, [
+    result.insertId,
+    classification.status,
+    classification.isLegacy ? 'Created as a historical lead from the Calendly baseline' : 'Created from Calendly booking',
+  ]);
   return { clientId: result.insertId, created: true };
 }
 
@@ -158,11 +173,12 @@ async function updateClient(connection, clientId, booking, { baseline, now }) {
     first_name=COALESCE(first_name,?), last_name=COALESCE(last_name,?),
     full_name_original=COALESCE(full_name_original,?), primary_email=COALESCE(primary_email,?),
     primary_phone=COALESCE(primary_phone,?), issue_summary=COALESCE(issue_summary,?),
+    original_created_at=COALESCE(original_created_at,?),
     priority=CASE WHEN ? THEN 'normal' ELSE priority END,
     is_legacy=CASE WHEN ? THEN 0 ELSE is_legacy END,
     status=? WHERE id=?`, [
     booking.firstName, booking.lastName, booking.fullNameOriginal, booking.email,
-    booking.phoneNormalized || booking.phoneOriginal, booking.issueAnswer,
+    booking.phoneNormalized || booking.phoneOriginal, booking.issueAnswer, booking.bookedAt,
     promote ? 1 : 0, promote ? 1 : 0, nextStatus, clientId,
   ]);
   if (nextStatus !== client.status) {
@@ -288,7 +304,7 @@ async function reconcile(connection, runId, fetched, { baseline, now }) {
     }
     let clientResult;
     if (!clientId) {
-      clientResult = await createClient(connection, booking, now);
+      clientResult = await createClient(connection, booking, now, baseline);
       summary.clientsCreated += 1;
     } else {
       clientResult = await updateClient(connection, clientId, booking, { baseline, now });
@@ -386,4 +402,5 @@ module.exports = {
   selectIntroEventType,
   eventTypeMatches,
   mapWithConcurrency,
+  classifyNewCalendlyClient,
 };

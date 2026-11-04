@@ -7,7 +7,8 @@ const {
   utcSqlFromIso,
   mapBooking,
 } = require('../src/integrations/calendly-normalize');
-const { selectIntroEventType } = require('../src/integrations/calendly-sync');
+const { DateTime } = require('luxon');
+const { selectIntroEventType, classifyNewCalendlyClient } = require('../src/integrations/calendly-sync');
 
 test('Calendly API URLs cannot leave the official API origin', () => {
   assert.equal(safeUrl('/users/me').origin, 'https://api.calendly.com');
@@ -62,5 +63,29 @@ test('Intro event type selection prefers the configured or known scheduling even
   assert.equal(selectIntroEventType(types, 'type-a').uri, 'type-a');
   assert.equal(selectIntroEventType(types, '').uri, 'type-b');
   assert.throws(() => selectIntroEventType(types, 'missing'), /not an active event type/);
+});
+
+test('Historical Calendly baseline clients are legacy while normal bookings stay current', () => {
+  const now = DateTime.fromISO('2026-11-04T00:00:00Z');
+  const historical = classifyNewCalendlyClient({
+    bookingState: 'scheduled',
+    bookedAt: '2025-09-20 03:35:11.779',
+    startsAt: '2025-09-21 03:35:11.779',
+  }, { baseline: true, now });
+  assert.deepEqual(historical, {
+    status: 'Legacy lead',
+    priority: 'low',
+    isLegacy: 1,
+    originalCreatedAt: '2025-09-20 03:35:11.779',
+  });
+
+  const current = classifyNewCalendlyClient({
+    bookingState: 'scheduled',
+    bookedAt: '2026-11-04 01:00:00.000',
+    startsAt: '2026-11-05 01:00:00.000',
+  }, { baseline: false, now });
+  assert.equal(current.status, 'Intro call booked');
+  assert.equal(current.priority, 'normal');
+  assert.equal(current.isLegacy, 0);
 });
 
