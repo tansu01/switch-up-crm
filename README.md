@@ -11,6 +11,8 @@ Single-administrator CRM for Switch-Up Hypnotherapy, deployed as a Node 18 appli
 - Schema for additional contacts, source identities/tags, staged imports, Calendly sync, templates, queued messages and delivery events
 - Read-only Calendly baseline/polling with idempotent client and appointment reconciliation
 - Staged Ignite import with source-ID idempotency, offset timestamp conversion, historical tags and ambiguity review
+- Editable appointment automation rules and email/SMS templates with placeholder validation, shared email signature, previews and SMS segment limits
+- Rule/template changes rebuild or cancel unsent future manual-appointment jobs while preserving sent history
 - Email and SMS disabled by default pending approved credentials/content
 
 ## Local setup

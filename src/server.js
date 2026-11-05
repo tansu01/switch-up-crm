@@ -11,6 +11,7 @@ const viewLocals = require('./middleware/view-locals');
 const authRoutes = require('./routes/auth');
 const dashboardRoutes = require('./routes/dashboard');
 const clientRoutes = require('./routes/clients');
+const configurationRoutes = require('./routes/configuration');
 
 function createApp() {
   const app = express();
@@ -58,19 +59,7 @@ function createApp() {
   app.use(requireAuth);
   app.use('/', dashboardRoutes);
   app.use('/clients', clientRoutes);
-  app.get('/configuration', async (req, res, next) => {
-    try {
-      const [rules] = await getPool().query(`SELECT r.*,t.name AS template_name FROM automation_rules r JOIN message_templates t ON t.id=r.template_id ORDER BY r.id`);
-      const [syncRuns] = await getPool().query('SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 10');
-      const [settingRows] = await getPool().query(`SELECT setting_key,setting_value FROM app_settings
-        WHERE setting_key IN ('calendly_baseline_completed_at','calendly_intro_event_type_uri','calendly_sync_interval_minutes')`);
-      const settings = Object.fromEntries(settingRows.map((row) => [row.setting_key, row.setting_value]));
-      const [issues] = await getPool().query(`SELECT issue_type,created_at FROM sync_issues
-        WHERE integration='calendly' AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 10`);
-      const [importBatches] = await getPool().query(`SELECT * FROM import_batches ORDER BY created_at DESC LIMIT 10`);
-      return res.render('configuration', { title: 'Configuration', rules, syncRuns, issues, importBatches, settings, integrations: config.integrations });
-    } catch (error) { return next(error); }
-  });
+  app.use('/configuration', configurationRoutes);
 
   app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'The requested page could not be found.' }));
   app.use((error, req, res, next) => {

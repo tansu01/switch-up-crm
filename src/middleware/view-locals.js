@@ -9,5 +9,6 @@ module.exports = function viewLocals(req, res, next) {
   res.locals.displayBrisbane = displayBrisbane;
   res.locals.inputBrisbane = inputBrisbane;
   res.locals.flash = req.query.notice || null;
+  res.locals.flashType = req.query.noticeType === 'error' ? 'error' : 'success';
   next();
 };

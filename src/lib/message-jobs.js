@@ -2,15 +2,14 @@ const { DateTime } = require('luxon');
 const config = require('../config');
 const { utcSql } = require('./time');
 
-const MANUAL_RULE_KEYS = ['manual_appointment_confirmation', 'appointment_sms_1h'];
 const TERMINAL_STATES = new Set(['provider_accepted', 'sent', 'delivered', 'delivery_unknown']);
 
-function planManualJob({ channel, destination, startsAt, ruleEnabled, templateActive, now = DateTime.utc() }) {
+function planManualJob({ channel, destination, startsAt, triggerType = channel === 'sms' ? 'before_appointment' : 'manual_appointment_created', offsetMinutes = channel === 'sms' ? -60 : 0, ruleEnabled, templateActive, now = DateTime.utc() }) {
   const appointmentStart = DateTime.fromSQL(String(startsAt), { zone: 'utc' });
-  const scheduled = channel === 'sms' ? appointmentStart.minus({ minutes: 60 }) : now;
+  const scheduled = triggerType === 'before_appointment' ? appointmentStart.plus({ minutes: offsetMinutes }) : now;
   if (!destination) return { state: 'skipped', scheduledFor: utcSql(scheduled), reason: `Missing ${channel} destination` };
-  if (channel === 'sms' && scheduled <= now) {
-    return { state: 'skipped', scheduledFor: utcSql(scheduled), reason: 'Appointment is inside the one-hour SMS reminder window' };
+  if (triggerType === 'before_appointment' && scheduled <= now) {
+    return { state: 'skipped', scheduledFor: utcSql(scheduled), reason: 'Appointment is inside the reminder window' };
   }
   const providerEnabled = channel === 'email' ? config.integrations.emailEnabled : config.integrations.smsEnabled;
   if (!ruleEnabled || !templateActive || !providerEnabled) {
@@ -19,12 +18,27 @@ function planManualJob({ channel, destination, startsAt, ruleEnabled, templateAc
   return { state: 'queued', scheduledFor: utcSql(scheduled), reason: null };
 }
 
-async function rebuildManualAppointmentJobs(connection, { appointmentId, clientId, startsAt, now = DateTime.utc() }) {
+async function rebuildManualAppointmentJobs(connection, { appointmentId, clientId, startsAt, appointmentType = null, now = DateTime.utc() }) {
   const [[client]] = await connection.execute('SELECT primary_email,primary_phone FROM clients WHERE id=? LIMIT 1', [clientId]);
   if (!client) throw Object.assign(new Error('Client not found'), { status: 404 });
-  const [rules] = await connection.query(`SELECT r.id,r.rule_key,r.enabled,r.channel,t.active AS template_active
+  let resolvedType = appointmentType;
+  if (!resolvedType) {
+    const [[appointment]] = await connection.execute('SELECT appointment_type FROM appointments WHERE id=? LIMIT 1', [appointmentId]);
+    resolvedType = appointment?.appointment_type;
+  }
+  const [rules] = await connection.query(`SELECT r.id,r.rule_key,r.enabled,r.channel,r.trigger_type,r.offset_minutes,t.active AS template_active
     FROM automation_rules r JOIN message_templates t ON t.id=r.template_id
-    WHERE r.rule_key IN ('manual_appointment_confirmation','appointment_sms_1h')`);
+    WHERE r.trigger_type IN ('manual_appointment_created','before_appointment')
+      AND r.appointment_type IN ('all',?)`, [resolvedType]);
+  const applicableRuleIds = rules.map((rule) => Number(rule.id));
+  if (applicableRuleIds.length) {
+    await connection.query(`UPDATE message_jobs SET state='cancelled',last_error='Automation rule no longer applies'
+      WHERE appointment_id=? AND state IN ('queued','retrying','deferred','skipped')
+      AND rule_id NOT IN (${applicableRuleIds.map(() => '?').join(',')})`, [appointmentId, ...applicableRuleIds]);
+  } else {
+    await connection.execute(`UPDATE message_jobs SET state='cancelled',last_error='Automation rule no longer applies'
+      WHERE appointment_id=? AND state IN ('queued','retrying','deferred','skipped')`, [appointmentId]);
+  }
   const results = [];
   for (const rule of rules) {
     const destination = rule.channel === 'email' ? client.primary_email : client.primary_phone;
@@ -32,6 +46,8 @@ async function rebuildManualAppointmentJobs(connection, { appointmentId, clientI
       channel: rule.channel,
       destination,
       startsAt,
+      triggerType: rule.trigger_type,
+      offsetMinutes: Number(rule.offset_minutes),
       ruleEnabled: Boolean(rule.enabled),
       templateActive: Boolean(rule.template_active),
       now,
@@ -57,14 +73,29 @@ async function rebuildManualAppointmentJobs(connection, { appointmentId, clientI
   return results;
 }
 
+async function rebuildFutureManualAppointmentJobs(connection, { now = DateTime.utc() } = {}) {
+  const [appointments] = await connection.query(`SELECT id,client_id,starts_at,appointment_type FROM appointments
+    WHERE booking_source='manual' AND booking_state='scheduled' AND starts_at>UTC_TIMESTAMP(6)`);
+  for (const appointment of appointments) {
+    await rebuildManualAppointmentJobs(connection, {
+      appointmentId: appointment.id,
+      clientId: appointment.client_id,
+      startsAt: appointment.starts_at,
+      appointmentType: appointment.appointment_type,
+      now,
+    });
+  }
+  return appointments.length;
+}
+
 async function cancelManualAppointmentJobs(connection, appointmentId) {
   await connection.execute(`UPDATE message_jobs SET state='cancelled',last_error='Manual appointment cancelled'
     WHERE appointment_id=? AND state IN ('queued','retrying','deferred')`, [appointmentId]);
 }
 
 module.exports = {
-  MANUAL_RULE_KEYS,
   planManualJob,
   rebuildManualAppointmentJobs,
+  rebuildFutureManualAppointmentJobs,
   cancelManualAppointmentJobs,
 };

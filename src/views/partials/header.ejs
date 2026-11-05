@@ -7,6 +7,7 @@
   <title><%= title %> | Switch-Up CRM</title>
   <link rel="stylesheet" href="/assets/app.css">
   <link rel="stylesheet" href="/assets/import.css">
+  <link rel="stylesheet" href="/assets/automations.css">
 </head>
 <body>
   <header class="site-header">
@@ -15,7 +16,7 @@
       <nav aria-label="Primary navigation">
         <a class="<%= currentPath === '/' ? 'active' : '' %>" href="/">Dashboard</a>
         <a class="<%= currentPath.startsWith('/clients') ? 'active' : '' %>" href="/clients">Clients</a>
-        <a class="<%= currentPath === '/configuration' ? 'active' : '' %>" href="/configuration">Configuration</a>
+        <a class="<%= currentPath.startsWith('/configuration') ? 'active' : '' %>" href="/configuration">Configuration</a>
       </nav>
       <form method="post" action="/logout">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -24,4 +25,4 @@
     <% } %>
   </header>
   <main class="page-shell">
-    <% if (flash) { %><div class="notice success" role="status"><%= flash %></div><% } %>
+    <% if (flash) { %><div class="notice <%= flashType %>" role="status"><%= flash %></div><% } %>

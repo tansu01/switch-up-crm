@@ -1,8 +1,69 @@
 <%- include('partials/header') %>
-<div class="page-heading"><div><p class="eyebrow">System</p><h1>Configuration</h1><p>Outbound services remain disabled until approved.</p></div></div>
-<section class="metric-grid"><article class="metric"><strong><%= integrations.calendlyEnabled?'On':'Off' %></strong><span>Calendly polling</span></article><article class="metric"><strong><%= settings.calendly_baseline_completed_at?'Complete':'Pending' %></strong><span>Calendly baseline</span></article><article class="metric"><strong><%= integrations.emailEnabled?'On':'Off' %></strong><span>Email sending</span></article><article class="metric"><strong><%= integrations.smsEnabled?'On':'Off' %></strong><span>SMS sending</span></article></section>
-<section class="panel"><div class="panel-heading"><h2>Automation rules</h2></div><div class="responsive-table"><table><thead><tr><th>Rule</th><th>Channel</th><th>Timing</th><th>Status</th></tr></thead><tbody><% rules.forEach((rule)=>{ %><tr><td><strong><%= rule.name %></strong><br><small><%= rule.template_name %></small></td><td><%= rule.channel %></td><td><%= rule.offset_minutes===0?'After booking capture':`${Math.abs(rule.offset_minutes/60)} hours before` %></td><td><span class="badge"><%= rule.enabled?'Enabled':'Disabled' %></span></td></tr><% }) %></tbody></table></div></section>
+<div class="page-heading"><div><p class="eyebrow">System</p><h1>Configuration</h1><p>Manage automation content and schedules. Outbound delivery remains disabled until provider setup is approved.</p></div></div>
+<section class="metric-grid"><article class="metric"><strong><%= integrations.calendlyEnabled?'On':'Off' %></strong><span>Calendly polling</span></article><article class="metric"><strong><%= settings.calendly_baseline_completed_at?'Complete':'Pending' %></strong><span>Calendly baseline</span></article><article class="metric"><strong><%= integrations.emailEnabled?'On':'Off' %></strong><span>Email delivery</span></article><article class="metric"><strong><%= integrations.smsEnabled?'On':'Off' %></strong><span>SMS delivery</span></article></section>
+
+<section class="panel automation-intro">
+  <h2>Automation rules and templates</h2>
+  <p>Rules decide <strong>when</strong> a message is prepared. Templates control <strong>what it says</strong>. Enabling a rule does not send messages while its provider remains off.</p>
+  <p class="help"><strong>Calendly confirmations:</strong> Calendly remains responsible for its immediate booking confirmation. The CRM cannot enable a booking-captured email rule.</p>
+</section>
+
+<section class="panel" id="automation-rules">
+  <div class="panel-heading"><div><h2>Automation rules</h2><p class="help">Edit the trigger and timing independently.</p></div></div>
+  <div class="automation-list">
+  <% rules.forEach((rule)=>{ %>
+    <details class="automation-card" id="rule-<%= rule.id %>">
+      <summary><span><strong><%= rule.name %></strong><small><%= timingLabel(rule.trigger_type,rule.offset_minutes) %> · <%= rule.channel.toUpperCase() %></small></span><span class="badge"><%= rule.enabled?'Enabled':'Disabled' %></span></summary>
+      <form class="form-grid automation-form" method="post" action="/configuration/rules/<%= rule.id %>" data-rule-form>
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="full">Rule name<input name="name" maxlength="160" required value="<%= rule.name %>"></label>
+        <label>Appointment type<select name="appointment_type" required><% appointmentTypes.forEach((value)=>{ %><option value="<%= value %>" <%= rule.appointment_type===value?'selected':'' %>><%= value==='all'?'Any appointment':value==='intro_call'?'Intro call':'Session' %></option><% }) %></select></label>
+        <label>Trigger<select name="trigger_type" required data-trigger><% triggers.forEach((value)=>{ %><option value="<%= value %>" <%= rule.trigger_type===value?'selected':'' %>><%= value==='booking_captured'?'Calendly booking captured':value==='manual_appointment_created'?'Manual appointment created':'Appointment approaching' %></option><% }) %></select></label>
+        <label>Timing<select name="offset_minutes" required data-timing><% timings.forEach((value)=>{ %><option value="<%= value %>" <%= Number(rule.offset_minutes)===value?'selected':'' %>><%= value===0?'Immediately':timingLabel('before_appointment',value) %></option><% }) %></select></label>
+        <label>Channel<select name="channel" required data-channel><% channels.forEach((value)=>{ %><option value="<%= value %>" <%= rule.channel===value?'selected':'' %>><%= value.toUpperCase() %></option><% }) %></select></label>
+        <label class="full">Template<select name="template_id" required data-template><% templates.forEach((template)=>{ %><option value="<%= template.id %>" data-channel="<%= template.channel %>" <%= Number(rule.template_id)===Number(template.id)?'selected':'' %>><%= template.name %> (<%= template.channel.toUpperCase() %>)</option><% }) %></select></label>
+        <label class="checkbox full"><input type="checkbox" name="enabled" value="1" data-rule-enabled <%= rule.enabled?'checked':'' %> <%= rule.trigger_type==='booking_captured'?'disabled':'' %>> Rule enabled</label>
+        <p class="help full" data-calendly-lock <%= rule.trigger_type==='booking_captured'?'':'hidden' %>>Locked off to prevent duplicating Calendly’s confirmation email.</p>
+        <div class="actions full"><button class="button primary" type="submit">Save rule</button></div>
+      </form>
+    </details>
+  <% }) %>
+  </div>
+</section>
+
+<section class="panel" id="message-templates">
+  <div class="panel-heading"><div><h2>Message templates</h2><p class="help">Use placeholders to personalise messages. Private Issue text is intentionally unavailable.</p></div></div>
+  <p class="placeholder-list"><strong>Available placeholders:</strong> <%= placeholders.map((item)=>`{{${item}}}`).join(', ') %></p>
+  <div class="automation-list">
+  <% templates.forEach((template)=>{ %>
+    <details class="automation-card" id="template-<%= template.id %>">
+      <summary><span><strong><%= template.name %></strong><small><%= template.channel.toUpperCase() %> template</small></span><span class="badge"><%= template.active?'Approved':'Draft' %></span></summary>
+      <form class="form-grid automation-form template-form" method="post" action="/configuration/templates/<%= template.id %>" data-template-form data-channel="<%= template.channel %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="full">Template name<input name="name" maxlength="160" required value="<%= template.name %>"></label>
+        <% if(template.channel==='email'){ %><label class="full">Email subject<input name="subject_template" maxlength="500" required value="<%= template.subject_template || '' %>" data-preview-source></label><% } %>
+        <label class="full"><%= template.channel==='sms'?'SMS text':'Email body' %><textarea name="body_template" rows="8" maxlength="<%= template.channel==='sms'?1000:20000 %>" required data-preview-source data-sms-body><%= template.body_template %></textarea></label>
+        <% if(template.channel==='sms'){ %><p class="sms-counter full" data-sms-counter aria-live="polite"></p><% } %>
+        <label class="checkbox full"><input type="checkbox" name="active" value="1" <%= template.active?'checked':'' %>> Template approved for queueing</label>
+        <div class="template-preview full" data-preview><strong>Preview</strong><pre></pre></div>
+        <div class="actions full"><button class="button primary" type="submit">Save template</button></div>
+      </form>
+    </details>
+  <% }) %>
+  </div>
+</section>
+
+<section class="panel" id="email-signature">
+  <div class="panel-heading"><div><h2>Email signature</h2><p class="help">Automatically appended to every CRM email at send time. It is not added to SMS.</p></div></div>
+  <form class="stack signature-form" method="post" action="/configuration/signature" data-signature-form>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Signature<textarea name="email_signature" rows="6" maxlength="5000" placeholder="Kind regards,&#10;Luke O’Dwyer&#10;Switch-Up" data-email-signature><%= settings.email_signature || '' %></textarea></label>
+    <div class="actions"><button class="button primary" type="submit">Save signature</button></div>
+  </form>
+</section>
+
 <section class="panel"><div class="panel-heading"><h2>Calendly sync history</h2></div><p>Expected polling delay: up to <%= settings.calendly_sync_interval_minutes || 5 %> minutes.</p><% if(!syncRuns.length){ %><p class="empty">No committed synchronisation runs yet.</p><% } else { %><div class="responsive-table"><table><thead><tr><th>Started</th><th>State</th><th>Seen</th><th>Created</th><th>Updated</th><th>Flagged</th><th>Error</th></tr></thead><tbody><% syncRuns.forEach((run)=>{ %><tr><td><%= displayBrisbane(run.started_at) %></td><td><%= run.state %></td><td><%= run.records_seen %></td><td><%= run.records_created %></td><td><%= run.records_updated %></td><td><%= run.records_flagged %></td><td><%= run.error_summary || '—' %></td></tr><% }) %></tbody></table></div><% } %></section>
 <section class="panel"><div class="panel-heading"><h2>Calendly items requiring attention</h2></div><% if(!issues.length){ %><p class="empty">No unresolved Calendly sync issues.</p><% } else { %><ul class="item-list"><% issues.forEach((issue)=>{ %><li><div><strong><%= issue.issue_type.replaceAll('_',' ') %></strong></div><time><%= displayBrisbane(issue.created_at) %></time></li><% }) %></ul><% } %></section>
 <section class="panel"><div class="panel-heading"><h2>Legacy import history</h2></div><% if(!importBatches.length){ %><p class="empty">No legacy imports recorded.</p><% } else { %><div class="responsive-table"><table><thead><tr><th>Source</th><th>State</th><th>Total</th><th>Imported</th><th>Matched</th><th>Unresolved</th><th>Committed</th></tr></thead><tbody><% importBatches.forEach((batch)=>{ %><tr><td><%= batch.source_system.replaceAll('_',' ') %></td><td><%= batch.state %></td><td><%= batch.total_rows %></td><td><%= batch.imported_rows %></td><td><%= batch.updated_rows %></td><td><%= batch.unresolved_rows %></td><td><%= displayBrisbane(batch.committed_at,'—') %></td></tr><% }) %></tbody></table></div><% } %></section>
+<script src="/assets/automations.js" defer></script>
 <%- include('partials/footer') %>
